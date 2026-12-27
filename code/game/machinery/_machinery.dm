@@ -200,8 +200,12 @@
 	return INITIALIZE_HINT_LATELOAD
 
 /obj/machinery/LateInitialize()
+	// rustg_time_reset("machinery_initialize")
 	SHOULD_NOT_OVERRIDE(TRUE)
 	post_machine_initialize()
+	// var/create_time = rustg_time_milliseconds("machinery_initialize")
+	// log_world("LateInitialize(): machineryinitialize took [create_time] ms.")
+	testing("Late initialized [late_loaders.len] atoms")
 
 /**
  * Called in LateInitialize meant to be the machine replacement to it

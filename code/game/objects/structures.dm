@@ -22,6 +22,18 @@
 	. = ..()
 	if(smoothing_flags & USES_SMOOTHING)
 		QUEUE_SMOOTH(src)
+
+	if(istype(src, /obj/structure/lattice))
+		var/neighbor_start = TICK_USAGE
+		var/list/neighbors = orange(1, src)
+		SSicon_smooth.profile_lattice_neighbor_time += TICK_USAGE_TO_MS(neighbor_start)
+		SSicon_smooth.profile_lattice_calls++
+		SSicon_smooth.profile_lattice_neighbors += length(neighbors)
+		var/queue_start = TICK_USAGE
+		for(var/atom/atom_neighbor as anything in neighbors)
+			QUEUE_SMOOTH(atom_neighbor)
+		SSicon_smooth.profile_lattice_queue_time += TICK_USAGE_TO_MS(queue_start)
+	else
 		QUEUE_SMOOTH_NEIGHBORS(src)
 
 /obj/structure/Destroy(force)

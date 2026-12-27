@@ -326,8 +326,13 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	if(delay)
 		sleep(delay)
 
+	rustg_time_reset("mc_diagnostics")
+
 	if(init_sss)
 		init_subtypes(/datum/controller/subsystem, subsystems)
+
+	var/diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Subsystem registration: [diagnostic_time] ms.")
 
 	init_stage_completed = 0
 	var/mc_started = FALSE
@@ -337,12 +342,16 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	var/list/stage_sorted_subsystems = new(INITSTAGE_MAX)
 	for (var/i in 1 to INITSTAGE_MAX)
 		stage_sorted_subsystems[i] = list()
-
+	rustg_time_reset("mc_diagnostics")
 	var/list/type_to_subsystem = list()
 	for(var/datum/controller/subsystem/subsystem as anything in subsystems)
 		type_to_subsystem[subsystem.type] = subsystem
 
+	diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Type lookup table: [diagnostic_time] ms.")
+
 	// Allows subsystems to declare other subsystems that must initialize after them.
+	rustg_time_reset("mc_diagnostics")
 	for(var/datum/controller/subsystem/subsystem as anything in subsystems)
 		for(var/dependent_type in subsystem.dependents)
 			if(!ispath(dependent_type, /datum/controller/subsystem))
@@ -364,8 +373,11 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 				stack_trace("ERROR: MC: subsystem `[subsystem.type]` has an init_stage before one of its dependencies (Dependency: `[dependency.type]`, [subsystem.init_stage] < [dependency.init_stage])! Setting init_stage to [dependency.init_stage]")
 				subsystem.init_stage = dependency.init_stage
 			dependency.dependents += subsystem
+	diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Dependency graph construction: [diagnostic_time] ms.")
 
 	// Topological sorting algorithm
+	rustg_time_reset("mc_diagnostics")
 	var/list/counts = new(subsystems.len)
 	var/list/unsorted_subsystems = list()
 	var/index = 1
@@ -386,6 +398,8 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 			if(counts[dependent.ordering_id] == 0)
 				unsorted_subsystems += dependent
 	// Topological sorting algorithm end
+	diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Topological sorting: [diagnostic_time] ms.")
 
 	if(length(subsystems) != length(sorted_subsystems))
 		var/list/circular_dependency = subsystems - sorted_subsystems
@@ -421,16 +435,22 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 		stack_trace("ERROR: CRITICAL: MC: The following subsystems have circular dependencies: [jointext(debug_msg, " -> ")]")
 		to_chat(world, span_bolddanger("CRITICAL: Failed to initialize [jointext(usr_msg, ", ")]"), MESSAGE_TYPE_DEBUG)
 
+	rustg_time_reset("mc_diagnostics")
 	for (var/datum/controller/subsystem/subsystem as anything in sorted_subsystems)
 		var/subsystem_init_stage = subsystem.init_stage
 		if (!isnum(subsystem_init_stage) || subsystem_init_stage < 1 || subsystem_init_stage > INITSTAGE_MAX || round(subsystem_init_stage) != subsystem_init_stage)
 			stack_trace("ERROR: MC: subsystem `[subsystem.type]` has invalid init_stage: `[subsystem_init_stage]`. Setting to `[INITSTAGE_MAX]`")
 			subsystem_init_stage = subsystem.init_stage = INITSTAGE_MAX
 		stage_sorted_subsystems[subsystem_init_stage] += subsystem
+	diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Init stage distribution: [diagnostic_time] ms.")
 
 	// Sort subsystems by display setting for easy access.
 	var/evaluated_order = 1
+	rustg_time_reset("mc_diagnostics")
 	sortTim(subsystems, GLOBAL_PROC_REF(cmp_subsystem_display))
+	diagnostic_time = rustg_time_milliseconds("mc_diagnostics")
+	log_world("Subsystem display sorting: [diagnostic_time] ms.")
 	var/start_timeofday = REALTIMEOFDAY
 
 	SStitle.count_initable_subsystems(subsystems) // BANDASTATION ADDITION
@@ -460,11 +480,44 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 
 	var/time = (REALTIMEOFDAY - start_timeofday) / 10
 
-
-
 	var/msg = "Initializations complete within [time] second[time == 1 ? "" : "s"]!"
 	to_chat(world, span_boldannounce("[msg]"), MESSAGE_TYPE_DEBUG)
 	log_world(msg)
+	// BANDASTATION ADDITION: Log subsystem initialization times.
+	var/datum/feedback_variable/init_feedback = SSblackbox.feedback_list["subsystem_initialize"]
+
+	if(init_feedback && islist(init_feedback.json["data"]))
+		var/list/init_times = init_feedback.json["data"]
+		var/list/init_entries = list()
+
+		// Prepare entries for sorting.
+		for(var/subsystem_name in init_times)
+			init_entries += list(list(subsystem_name, init_times[subsystem_name]))
+
+		// Sort by initialization time, descending.
+		for(var/i in 1 to length(init_entries))
+			var/best_index = i
+
+			for(var/j in (i + 1) to length(init_entries))
+				var/list/current_entry = init_entries[j]
+				var/list/best_entry = init_entries[best_index]
+
+				if(current_entry[2] > best_entry[2])
+					best_index = j
+
+			if(best_index != i)
+				var/list/temp_entry = init_entries[i]
+				init_entries[i] = init_entries[best_index]
+				init_entries[best_index] = temp_entry
+
+		// Print results.
+		log_world("=== Subsystem initialization times (slowest first) ===")
+
+		for(var/list/entry as anything in init_entries)
+			log_world("[entry[1]]: [entry[2]] ms")
+
+		log_world("=== End of subsystem initialization times ===")
+
 	SStitle.title_output_to_all(null, "finishLoading") // BANDASTATION ADDITION
 	SSticker.timeLeft = SSticker.start_at
 

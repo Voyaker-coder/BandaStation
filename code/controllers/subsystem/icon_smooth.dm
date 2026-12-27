@@ -15,7 +15,13 @@ SUBSYSTEM_DEF(icon_smooth)
 	/// atoms from loads that finished while another load was still going, they wait here until nothing is loading
 	var/list/held_pools
 
+	var/profile_lattice_calls = 0 // TEST
+	var/profile_lattice_neighbors = 0
+	var/profile_lattice_neighbor_time = 0
+	var/profile_lattice_queue_time = 0 // TEST
+
 /datum/controller/subsystem/icon_smooth/fire()
+	log_world("Lattice smoothing diagnostics: [SSicon_smooth.profile_lattice_calls] calls, [SSicon_smooth.profile_lattice_neighbors] neighbors, orange() time: [round(SSicon_smooth.profile_lattice_neighbor_time, 0.01)] ms, queue time: [round(SSicon_smooth.profile_lattice_queue_time, 0.01)] ms.")
 	// nothing's loading anymore, so everything next to the held atoms is initialized
 	if(held_pools && !SSatoms.initializing_something() && !Master.map_loading)
 		smooth_queue += held_pools

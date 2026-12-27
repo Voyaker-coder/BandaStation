@@ -234,10 +234,14 @@ GLOBAL_LIST_EMPTY(teleportlocs)
  * Sets machine power levels in the area
  */
 /area/LateInitialize()
+	rustg_time_reset("area_initialize")
 	power_change() // all machines set to current power level, also updates icon
 	update_beauty()
 	if(motion_monitored)
 		AddComponent(/datum/component/monitored_area)
+	var/create_time = rustg_time_milliseconds("area_initialize")
+	log_world("LateInitialize(): area initialize took [create_time] ms.")
+	testing("Late initialized [late_loaders.len] atoms")
 
 /// Generate turfs, including cool cave wall gen
 /area/proc/RunTerrainGeneration()

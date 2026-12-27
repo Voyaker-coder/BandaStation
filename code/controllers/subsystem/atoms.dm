@@ -30,6 +30,7 @@ SUBSYSTEM_DEF(atoms)
 
 	#ifdef PROFILE_MAPLOAD_INIT_ATOM
 	var/list/mapload_init_times = list()
+	var/list/mapload_init_counts = list() // ТЕСТ
 	#endif
 
 	initialized = INITIALIZATION_INSSATOMS
@@ -40,10 +41,16 @@ SUBSYSTEM_DEF(atoms)
 	initialized = INITIALIZATION_INNEW_REGULAR
 	return SS_INIT_SUCCESS
 	#endif
+	rustg_time_reset("atoms_genetics")
 	setupGenetics() //to set the mutations' sequence
+	var/genetics_time = rustg_time_milliseconds("atoms_genetics")
+	log_world("Atoms: setupGenetics() took [genetics_time] ms.")
 
 	initialized = INITIALIZATION_INNEW_MAPLOAD
+	rustg_time_reset("atoms_initialize")
 	InitializeAtoms()
+	var/atoms_time = rustg_time_milliseconds("atoms_initialize")
+	log_world("Atoms: InitializeAtoms() took [atoms_time] ms.")
 	initialized = INITIALIZATION_INNEW_REGULAR
 
 	return SS_INIT_SUCCESS
@@ -60,18 +67,24 @@ SUBSYSTEM_DEF(atoms)
 
 	// This may look a bit odd, but if the actual atom creation runtimes for some reason, we absolutely need to set initialized BACK
 	active_initializations++
+	rustg_time_reset("atoms_create")
 	CreateAtoms(atoms, atoms_to_return, source)
+	var/create_time = rustg_time_milliseconds("atoms_create")
+	log_world("Atoms: CreateAtoms() took [create_time] ms.")
 	active_initializations--
 	clear_tracked_initalize(source)
 	SSicon_smooth.free_deferred(source)
 
 	if(late_loaders.len)
+		rustg_time_reset("late_loaders")
 		for(var/I in 1 to late_loaders.len)
 			var/atom/A = late_loaders[I]
 			//I hate that we need this
 			if(QDELETED(A))
 				continue
 			A.LateInitialize()
+		create_time = rustg_time_milliseconds("late_loaders")
+		log_world("late_loaders: late_loaders took [create_time] ms.")
 		testing("Late initialized [late_loaders.len] atoms")
 		late_loaders.Cut()
 
@@ -79,14 +92,17 @@ SUBSYSTEM_DEF(atoms)
 		atoms_to_return += created_atoms
 		created_atoms = null
 
+	rustg_time_reset("queued_deletions")
 	for (var/queued_deletion in queued_deletions)
 		qdel(queued_deletion)
-
+	create_time = rustg_time_milliseconds("queued_deletions")
+	log_world("queued_deletions: queued_deletions took [create_time] ms.")
 	testing("[queued_deletions.len] atoms were queued for deletion.")
 	queued_deletions.Cut()
 
 	#ifdef PROFILE_MAPLOAD_INIT_ATOM
 	rustg_file_write(json_encode(mapload_init_times), "[GLOB.log_directory]/init_times.json")
+	rustg_file_write(json_encode(mapload_init_counts), "[GLOB.log_directory]/init_counts.json")
 	#endif
 
 /// Actually creates the list of atoms. Exists solely so a runtime in the creation logic doesn't cause initialized to totally break

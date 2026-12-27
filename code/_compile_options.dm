@@ -121,7 +121,7 @@
 // #define PERFORMANCE_TESTS
 
 /// If this is uncommented, will profile mapload atom initializations
-// #define PROFILE_MAPLOAD_INIT_ATOM
+#define PROFILE_MAPLOAD_INIT_ATOM
 
 /// If uncommented, Dreamluau will be fully disabled.
 // #define DISABLE_DREAMLUAU
